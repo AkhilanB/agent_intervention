@@ -67,16 +67,44 @@ def create_monitor(shared, manager):
         A monitor function that can be called from the target code
         
     The monitor function:
+    - Clears the human_prompt flag (sets to None)
     - Records current stack info (file name and line number) in shared.info
     - Signals the agent that monitoring is ready
     - Waits for the agent to complete intervention before resuming
     """
     def monitor():
+        shared.human_prompt = None
         shared.info = str([[inspect.stack()[i].filename, inspect.stack()[i].lineno] for i in range(1, len(inspect.stack()))])
         manager.monitor_ready_flag.set()
         manager.process_proceed_flag.wait()
 
     return monitor
+
+
+def create_intervene(shared, manager):
+    """
+    Create an intervene function that signals the agent to prompt for human input.
+    
+    Args:
+        shared: Namespace object shared between target process and agent
+        manager: Manager object providing synchronization primitives
+        
+    Returns:
+        An intervene function that can be called from the target code
+        
+    The intervene function:
+    - Sets human_prompt flag to True (signals agent to prompt user)
+    - Records current stack info in shared.info
+    - Signals the agent that intervention is ready
+    - Waits for the agent to complete intervention before resuming
+    """
+    def intervene():
+        shared.human_prompt = True
+        shared.info = str([[inspect.stack()[i].filename, inspect.stack()[i].lineno] for i in range(1, len(inspect.stack()))])
+        manager.monitor_ready_flag.set()
+        manager.process_proceed_flag.wait()
+    
+    return intervene
 
 
 def run_target_process(file_path, shared, manager):
@@ -89,14 +117,16 @@ def run_target_process(file_path, shared, manager):
         manager: Manager object for synchronization
         
     The target file is executed with:
-    - 'shared': A namespace for agent-accessible variables
-    - 'monitor': A function to call for agent intervention points
+    - 'shared': A namespace for agent-accessible variables and human prompts
+    - 'monitor': A function to call for automatic LLM intervention points
+    - 'intervene': A function to call for human-prompted intervention
     - '__manager__': The manager object for synchronization
     """
+    intervene = create_intervene(shared, manager)
     monitor = create_monitor(shared, manager)
     runpy.run_module(
         file_path,
-        init_globals={"shared": shared, "monitor": monitor, "__manager__": manager},
+        init_globals={"shared": shared, "monitor": monitor, "intervene": intervene, "__manager__": manager},
         run_name="__main__",
     )
 
@@ -112,8 +142,8 @@ def main():
     4. Start the target process in a separate process
     5. Create an Agent instance to monitor and intervene
     6. Run the main loop:
-       - Wait for target process to reach a monitor() point
-       - Call agent.intervene() to allow LLM intervention
+       - Wait for target process to reach a monitor() or intervene() point
+       - Call agent.intervention() to process the intervention (with optional human input)
        - Resume target process execution
     7. Handle cleanup on completion or interruption
     """
@@ -139,7 +169,7 @@ def main():
             while process.is_alive():
                 manager.process_proceed_flag.clear()
                 manager.monitor_ready_flag.wait(timeout=5.0)
-                agent.intervene()
+                agent.intervention()
                 manager.monitor_ready_flag.clear()
                 manager.process_proceed_flag.set()
 

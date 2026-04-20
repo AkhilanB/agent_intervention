@@ -65,6 +65,7 @@ class Agent:
             "Each time the code reaches the 'monitor()' function, you will be given the values of variables "
             "in the 'shared' namespace.\n"
             "The 'shared' namespace has an attribute 'info' which is a list of [file_name, line_number] pairs for the current stack.\n"
+            "Sometimes the 'shared' namespace may also have an attribute 'human_prompt' which contains a natural language instruction for you to follow.\n"
             "You will have the ability to modify any variables in the 'shared' namespace. "
             "Your output must be exclusively syntactically valid Python code that executes correctly.\n"
             "Do not output any other text or explanation.\n"
@@ -101,11 +102,12 @@ class Agent:
         except Exception as e:
             raise RuntimeError(f"Failed to initialize API client: {e}")
 
-    def intervene(self):
+    def intervention(self):
         """
-        Main intervention loop called when monitored code reaches a monitor() point.
+        Main intervention loop called when monitored code reaches a monitor() or intervene() point.
         
         Handles:
+        - Prompting for human input if human_prompt flag is set
         - Skipping intervention if skip_budget > 0
         - Sending current shared state to LLM
         - Processing LLM response (continue, skip N, exit, or execute code)
@@ -118,6 +120,9 @@ class Agent:
             return
 
         while True:
+            if self.shared.human_prompt is not None:
+                self.shared.human_prompt = input("User input: ")
+
             shared_state = str(self.shared)
             self.messages.append({"role": "user", "content": shared_state})
             print(f"User: {shared_state}")

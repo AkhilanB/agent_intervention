@@ -1,6 +1,6 @@
 # Agent Intervention
 
-A system that enables LLM agents to monitor and intervene in the execution of Python code. The agent can observe the state of variables at designated monitor points and execute arbitrary Python code to modify execution behavior, skip iterations, or exit intervention mode.
+A system that enables LLM agents and human users to monitor and intervene in the execution of Python code. The agent can observe the state of variables at designated intervention points and execute arbitrary Python code to modify execution behavior, skip iterations, or exit intervention mode. Alternatively, human users can provide natural language instructions at intervention points.
 
 ## Setup
 
@@ -31,13 +31,22 @@ python3 main.py <target_file> [model_name]
 
 ### Shared namespace
 
-The `shared` namespace is a multiprocessing-safe object that contains all variables the agent can observe and modify. When the target code calls `monitor()`, the current state of the `shared` namespace is sent to the LLM agent. The agent can then execute Python code to modify any variables in `shared`, allowing it to guide the execution of the target program.
+The `shared` namespace is a multiprocessing-safe object that contains all variables the agent can observe and modify. When the target code calls `monitor()` or `intervene()`, the current state of the `shared` namespace is sent to the LLM agent. The agent can then execute Python code to modify any variables in `shared`, allowing it to guide the execution of the target program.
 
 ### Monitor function
 
-The `monitor()` function acts as an intervention point in the target code. It is analogous to `breakpoint()` for humans. When called, it:
+The `monitor()` function acts as an automatic intervention point in the target code. When called, it:
 
-- Pauses execution of the target process
+- Records the current stack information in `shared.info`
+- Signals the agent to intervene
+- Waits for the agent to complete its intervention before resuming
+
+### Intervene function
+
+The `intervene()` function acts as a human-prompted intervention point in the target code. When called, it:
+
+- Queries the user for a human instruction and provides it to the agent
+- Records the current stack information in `shared.info`
 - Signals the agent to intervene
 - Waits for the agent to complete its intervention before resuming
 
